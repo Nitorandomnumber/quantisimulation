@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daet TODA Terminal Queuing &amp; Dispatch Simulator</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>Daet TODA Queuing &amp; Dispatch DES</h1>
+        <span class="subtitle">Four Selected Terminals · Daet, Camarines Norte</span>
+      </div>
+    </div>
+
+    <div class="status-pills">
+      <span id="badgeClock" class="pill pill-clock">06:30 AM</span>
+      <span id="badgeDay" class="pill pill-day">MON · 1.35×</span>
+      <span id="badgePeriod" class="pill pill-offpeak">OFF-PEAK</span>
+      <span id="badgeScenario" class="pill pill-base">BASELINE</span>
+    </div>
+
+    <div class="top-actions">
+      <button id="btnReset" class="btn btn-secondary">Reset</button>
+      <button id="btnPlay" class="btn btn-primary">▶ Play</button>
+      <button id="btnStep" class="btn btn-secondary">+5 Min</button>
+      <button id="btnVerify" class="btn btn-warn">Verify Cases</button>
+      <button id="btnBatch" class="btn btn-accent">30-Rep Batch &amp; CSV</button>
+    </div>
+  </header>
+
+  <!-- MAIN 3-COLUMN WORKSPACE -->
+  <main class="workspace">
+    <!-- LEFT: RULES BAR + FIFO TRACK + LIVE DAET MAP -->
+    <section class="panel map-panel">
+      <div class="panel-header">
+        <span id="mapHeaderTitle">MAPATODA — Nelson Hardware to Boundary Basud</span>
+        <span id="routeSnapStatus" class="tag">Route: Ready</span>
+      </div>
+
+      <!-- OBJECTIVE 1: SEPARATED DISPATCH RULES BAR (AM/PM Target, FIFO, Departure Trigger) -->
+      <div class="rules-bar">
+        <div class="rule-pill" id="ruleTargetBox">
+          <small>Rule 1 · AM / PM Passenger Target</small>
+          <div class="rule-line">
+            <strong id="lblTargetRule">AM: 4 pax | PM: 4 pax</strong>
+            <span id="badgeTargetPhase" class="mini-badge badge-am">ACTIVE: AM (4)</span>
+          </div>
+        </div>
+        <div class="rule-pill">
+          <small>Rule 2 · Queue Discipline</small>
+          <div class="rule-line">
+            <strong>FIFO (First-In, First-Out)</strong>
+            <span id="badgeFifoNext" class="mini-badge badge-fifo">NEXT: T02</span>
+          </div>
+        </div>
+        <div class="rule-pill">
+          <small>Rule 3 · Departure Trigger</small>
+          <div class="rule-line">
+            <strong id="lblTriggerRule">Wait Until Target Full</strong>
+            <span id="badgeTimerLive" class="mini-badge badge-muted">NO TIMER</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- OBJECTIVE 1: VISUAL FIFO TRICYCLE CONVEYOR TRACK -->
+      <div class="fifo-strip">
+        <div class="fifo-head">
+          <span><b>LIVE FIFO LINE</b> (Loading Front ◄ #1 Next ◄ Waiting Queue ◄ Returning Units Join Tail)</span>
+          <span id="fifoMeta" class="fifo-meta">Front: T01 | Queued: 7 | On-Route: 6</span>
+        </div>
+        <div id="fifoTrack" class="fifo-track"></div>
+      </div>
+
+      <!-- LIVE LEAFLET MAP -->
+      <div id="map"></div>
+
+      <!-- OBJECTIVE 2: LIVE PASSENGER CLASSIFICATION & MAP LEGEND -->
+      <div class="map-footer">
+        <div class="legend-items">
+          <span><i class="dot dot-stu"></i> Student (STU)</span>
+          <span><i class="dot dot-wrk"></i> Worker (WRK)</span>
+          <span><i class="dot dot-gen"></i> General (GEN)</span>
+          <span><i class="dot dot-q"></i> FIFO Queue</span>
+          <span><i class="dot dot-rt"></i> On-Route</span>
+          <span class="load-legend">Aboard: <b class="c-1">1</b> <b class="c-2">2</b> <b class="c-3">3</b> <b class="c-4">4</b></span>
+        </div>
+        <span id="mapCoords" class="coords">Click map for GPS</span>
+      </div>
+    </section>
+
+    <!-- MIDDLE: PASSENGER COUNTS, SIDE-BY-SIDE RESULTS & CHARTS -->
+    <section class="panel results-panel">
+      <div class="panel-header">
+        <span>Side-by-Side Results (Baseline vs. Alternative)</span>
+        <span id="lblMatchedSeed" class="tag">Seed #101</span>
+      </div>
+
+      <div class="results-scroll">
+        <!-- OBJECTIVE 2: LIVE PASSENGER CLASSIFICATION COUNTER -->
+        <div class="class-strip">
+          <div class="class-card c-stu">
+            <small>Students (STU)</small>
+            <strong id="cntStuLive">0 wait · 0 served</strong>
+          </div>
+          <div class="class-card c-wrk">
+            <small>Workers (WRK)</small>
+            <strong id="cntWrkLive">0 wait · 0 served</strong>
+          </div>
+          <div class="class-card c-gen">
+            <small>General (GEN)</small>
+            <strong id="cntGenLive">0 wait · 0 served</strong>
+          </div>
+        </div>
+
+        <!-- DIRECT ANSWER CALLOUT: HOW MANY PASSENGERS IF ALTERNATIVE RULE IS IMPLEMENTED -->
+        <div class="alt-pax-callout" id="altPaxCallout"></div>
+
+        <!-- FULL SIDE-BY-SIDE COMPARISON TABLE -->
+        <div class="side-table-wrap">
+          <table class="side-table">
+            <thead>
+              <tr>
+                <th>Metric (Matched Full Shift)</th>
+                <th>Baseline</th>
+                <th id="thAltCol">Alt (10m)</th>
+                <th>Change (Δ)</th>
+              </tr>
+            </thead>
+            <tbody id="sideBySideBody"></tbody>
+          </table>
+        </div>
+
+        <div class="chart-box">
+          <h3>Live Queues Over Shift (Active View)</h3>
+          <div class="canvas-wrap"><canvas id="chartQueues"></canvas></div>
+        </div>
+
+        <div class="chart-box">
+          <h3>Delay Decomposition: Baseline vs. Alternative</h3>
+          <div class="canvas-wrap"><canvas id="chartDecomp"></canvas></div>
+        </div>
+
+        <div class="log-box">
+          <h3>Live Dispatch, AM/PM Switch &amp; FIFO Event Log</h3>
+          <div id="eventLog" class="event-log"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: CONTROLS, DAY-OF-WEEK FACTORS & RULES -->
+    <section class="panel control-panel">
+      <div class="panel-header">
+        <span>Simulation Controls &amp; Factors</span>
+      </div>
+
+      <div class="control-scroll">
+        <div class="ctrl-group">
+          <label for="selTerminal">1. Select TODA Terminal</label>
+          <select id="selTerminal">
+            <option value="mapatoda">MAPATODA (Nelson Hardware – Boundary Basud)</option>
+            <option value="comatoda">COMATODA (Brgy. 6 – Cobangbang)</option>
+            <option value="lagon">Lag-on TODA (Lag-on – Centro)</option>
+            <option value="alatoda">ALATODA (Alawihao – Centro)</option>
+          </select>
+        </div>
+
+        <div class="ctrl-group">
+          <label for="selViewScenario">2. Live Map View Scenario</label>
+          <select id="selViewScenario">
+            <option value="Baseline">Baseline (Observed Terminal Practice)</option>
+            <option value="Alternative">Alternative (Waiting-Limit Dispatch)</option>
+          </select>
+        </div>
+
+        <!-- OBJECTIVE 2: DAY-OF-WEEK & STUDENT POPULATION FACTOR -->
+        <div class="factor-box">
+          <div class="ctrl-group">
+            <label for="selDay">3. Day of Week (Student Density Factor)</label>
+            <select id="selDay">
+              <option value="Monday">Monday — Peak Student Density (1.35× · 60% STU)</option>
+              <option value="Tuesday">Tuesday — High Student Density (1.30× · 58% STU)</option>
+              <option value="Wednesday" selected>Wednesday — Regular Weekday (1.00× · 50% STU)</option>
+              <option value="Thursday">Thursday — Regular Weekday (1.00× · 48% STU)</option>
+              <option value="Friday">Friday — Regular Weekday (1.05× · 50% STU)</option>
+              <option value="Saturday">Saturday — Low Student / Market (0.75× · 18% STU)</option>
+              <option value="Sunday">Sunday — Lowest Student Density (0.60× · 8% STU)</option>
+            </select>
+          </div>
+          <small class="hint" id="dayFactorHint">Weekday school dismissal (peak hours) adds +12% student share.</small>
+        </div>
+
+        <!-- ALTERNATIVE WAITING LIMIT -->
+        <div class="highlight-box">
+          <div class="slider-row">
+            <div class="slider-label">
+              <span><b>Alternative Waiting Limit</b></span>
+              <strong id="valAltLimit">10.0 min</strong>
+            </div>
+            <input id="slAltLimit" type="range" min="2" max="20" step="1" value="10" />
+          </div>
+          <small class="hint">Dispatches when AM/PM target is reached OR longest-waiting passenger reaches this limit.</small>
+          <button id="btnApplyAlt" class="btn btn-primary full-btn">Rerun &amp; Update Comparison</button>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Playback Speed</span>
+            <strong id="valSpeed">10x</strong>
+          </div>
+          <input id="slSpeed" type="range" min="1" max="60" step="1" value="10" />
+        </div>
+
+        <hr />
+
+        <!-- OBJECTIVE 1: EXPLICIT AM/PM TARGET CONTROLS -->
+        <div class="section-mini">AM / PM Passenger Target Rule</div>
+        <div class="two-col">
+          <div class="ctrl-group">
+            <label for="selCapAM">AM Target (&lt;12 PM)</label>
+            <select id="selCapAM">
+              <option value="2">2 pax</option>
+              <option value="3">3 pax</option>
+              <option value="4" selected>4 pax</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <label for="selCapPM">PM Target (≥12 PM)</label>
+            <select id="selCapPM">
+              <option value="2">2 pax</option>
+              <option value="3">3 pax</option>
+              <option value="4" selected>4 pax</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-mini">Terminal Inputs (Field Calibrated)</div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Off-Peak Pax Interarrival (min)</span>
+            <strong id="valPaxBase">6.5</strong>
+          </div>
+          <input id="slPaxBase" type="range" min="1.5" max="15.0" step="0.5" value="6.5" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Peak Pax Interarrival (min)</span>
+            <strong id="valPaxPeak">1.2</strong>
+          </div>
+          <input id="slPaxPeak" type="range" min="0.5" max="6.0" step="0.1" value="1.2" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Mean Round-Trip Time (min)</span>
+            <strong id="valRT">40</strong>
+          </div>
+          <input id="slRT" type="range" min="4" max="65" step="1" value="40" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Active Fleet Size (Units)</span>
+            <strong id="valFleet">14</strong>
+          </div>
+          <input id="slFleet" type="range" min="3" max="30" step="1" value="14" />
+        </div>
+
+        <div class="ctrl-group">
+          <label for="selBaseTimer">Baseline Time-Limit Basis</label>
+          <select id="selBaseTimer">
+            <option value="none">No Time Limit (Wait Until Target Full)</option>
+            <option value="first_pax">Timed: Starts on 1st Passenger Arrival</option>
+            <option value="first_board">Timed: Starts on 1st Passenger Boarding</option>
+            <option value="loading_start">Timed: Starts When Tricycle Reaches Front</option>
+          </select>
+        </div>
+
+        <div class="slider-row" id="rowBaseLimit">
+          <div class="slider-label">
+            <span>Baseline Existing Wait Limit (min)</span>
+            <strong id="valBaseLimit">8 min</strong>
+          </div>
+          <input id="slBaseLimit" type="range" min="2" max="20" step="1" value="8" />
+        </div>
+
+        <hr />
+
+        <div class="toggle-grid">
+          <label class="toggle">
+            <input type="checkbox" id="chkFixedSeed" checked />
+            <span>Matched Seed</span>
+          </label>
+          <input type="number" id="inpSeed" value="101" class="seed-input" />
+
+          <label class="toggle">
+            <input type="checkbox" id="chkShowRoute" checked />
+            <span>Show Route Path</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="chkSnapOSRM" checked />
+            <span>Snap OSM Roads</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="chkOffline" />
+            <span>Offline Map Mode</span>
+          </label>
+        </div>
+
+        <div class="rule-card" id="terminalProfileCard"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 30-REPLICATION BATCH MODAL -->
+  <div id="batchModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="batchModalTitle">30-Replication Matched Comparison</h2>
+        <div class="modal-actions">
+          <button id="btnDownloadCSV" class="btn btn-accent">Export CSV (60 Runs)</button>
+          <button id="btnCloseBatch" class="btn btn-secondary">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p class="modal-note" id="batchNote"></p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Baseline Mean (SD)</th>
+                <th>Alternative Mean (SD)</th>
+                <th>Mean Δ (Alt − Base)</th>
+                <th>Paired t</th>
+                <th>p-Value</th>
+                <th>Verdict (α = 0.05)</th>
+              </tr>
+            </thead>
+            <tbody id="batchTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDGE-CASE VERIFICATION MODAL -->
+  <div id="verifyModal" class="modal hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>Model Logic &amp; Edge-Case Verification</h2>
+        <button id="btnCloseVerify" class="btn btn-secondary">Close</button>
+      </div>
+      <div class="modal-body" id="verifyBody"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
